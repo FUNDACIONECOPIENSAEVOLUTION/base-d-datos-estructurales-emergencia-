@@ -289,16 +289,22 @@
 
                 <!-- Google Maps Link Input & Extractor -->
                 <div class="bg-rose-50/60 p-4 rounded-xl border border-rose-200 space-y-3">
-                    <label class="block text-xs font-bold text-rose-900 flex items-center">
-                        <i class="fa-solid fa-map-location-dot mr-1.5 text-rose-600"></i> Link o Coordenadas de Google Maps *
+                    <label class="block text-xs font-bold text-rose-900 flex items-center justify-between">
+                        <span class="flex items-center"><i class="fa-solid fa-map-location-dot mr-1.5 text-rose-600"></i> Link o Coordenadas de Google Maps *</span>
+                        <span id="gps-status" class="text-[11px] font-semibold text-rose-700"></span>
                     </label>
-                    <div class="flex gap-2">
-                        <input type="text" id="input-maps-url" required placeholder="Pegue el enlace de Google Maps (ej: https://maps.google.com/?q=4.0841,-76.1983)" class="flex-grow p-2.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
-                        <button type="button" id="btn-extract-coords" class="px-3 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-medium transition flex items-center whitespace-nowrap">
-                            <i class="fa-solid fa-bolt mr-1"></i> Extraer GPS
-                        </button>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="input-maps-url" required placeholder="Pegue el enlace (ej: https://maps.app.goo.gl/..., https://google.com/maps/@4.08,-76.19 o 4.084,-76.19)" class="flex-grow p-2.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                        <div class="flex gap-2">
+                            <button type="button" id="btn-extract-coords" class="px-3 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-medium transition flex items-center justify-center whitespace-nowrap">
+                                <i class="fa-solid fa-bolt mr-1"></i> Extraer GPS
+                            </button>
+                            <button type="button" id="btn-use-device-gps" class="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition flex items-center justify-center whitespace-nowrap" title="Usar el GPS del teléfono o computador">
+                                <i class="fa-solid fa-location-crosshairs mr-1"></i> Mi GPS
+                            </button>
+                        </div>
                     </div>
-                    <p class="text-[11px] text-rose-800">El sistema extrae automáticamente la Latitud y Longitud desde la URL pegada.</p>
+                    <p class="text-[11px] text-rose-800">Compatible con enlaces compartidos desde celular (maps.app.goo.gl), enlaces de navegador, coordenadas directas y GPS del dispositivo.</p>
                     
                     <div class="grid grid-cols-2 gap-3 pt-1">
                         <div>
@@ -436,22 +442,119 @@
             }
         ];
 
-        function parseGoogleMapsLink(url) {
-            if (!url) return null;
+        // Function to convert DMS (Degrees, Minutes, Seconds) to Decimal Degrees
+        function dmsToDecimal(degrees, minutes, seconds, direction) {
+            let dd = parseFloat(degrees) + parseFloat(minutes) / 60 + parseFloat(seconds) / 3600;
+            if (direction === 'S' || direction === 'W') {
+                dd = dd * -1;
+            }
+            return dd.toFixed(7);
+        }
+
+        // Unshortens maps.app.goo.gl or goo.gl URLs using CORS proxies
+        async function expandShortUrl(shortUrl) {
+            if (!shortUrl || (!shortUrl.includes('goo.gl') && !shortUrl.includes('maps.app'))) {
+                return shortUrl;
+            }
             
-            // Format 1: @4.0841,-76.1983
-            let match = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+            try {
+                const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(shortUrl)}`;
+                const res = await fetch(proxyUrl);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.status && data.status.url) {
+                        return data.status.url;
+                    }
+                }
+            } catch (err) {
+                console.warn('Proxy 1 failed, attempting direct or fallback parse:', err);
+            }
+
+            try {
+                const res = await fetch(`https://corsproxy.io/?${encodeURIComponent(shortUrl)}`);
+                if (res.ok) {
+                    return res.url || shortUrl;
+                }
+            } catch (e) {
+                console.warn('Fallback proxy failed:', e);
+            }
+
+            return shortUrl;
+        }
+
+        // Comprehensive extractor for all Google Maps URL formats and coordinates
+        async function parseGoogleMapsLink(input) {
+            if (!input || !input.trim()) return null;
+            let url = input.trim();
+
+            // 1. Expand shortened URL if necessary
+            if (url.includes('goo.gl') || url.includes('maps.app')) {
+                const expanded = await expandShortUrl(url);
+                if (expanded && expanded !== url) {
+                    url = expanded;
+                }
+            }
+
+            try {
+                url = decodeURIComponent(url);
+            } catch (e) {}
+
+            // 2. Format: Exact pin coordinates in data parameter !3d4.0841!4d-76.1983
+            let match = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
             if (match) return { lat: match[1], lng: match[2] };
 
-            // Format 2: ?q=4.0841,-76.1983 or &query=4.0841,-76.1983 or ll=4.0841,-76.1983
-            match = url.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+            // 3. Format: DMS (e.g., 4°05'02.8"N 76°11'53.9"W or 4°05'02.8"N, 76°11'53.9"W)
+            const dmsRegex = /(\d+)°(\d+)'([\d.]+)"\s*([NS])\s*[\s,]\s*(\d+)°(\d+)'([\d.]+)"\s*([EW])/i;
+            match = url.match(dmsRegex);
+            if (match) {
+                const lat = dmsToDecimal(match[1], match[2], match[3], match[4].toUpperCase());
+                const lng = dmsToDecimal(match[5], match[6], match[7], match[8].toUpperCase());
+                return { lat: lat.toString(), lng: lng.toString() };
+            }
+
+            // 4. Format: @4.0841,-76.1983
+            match = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
             if (match) return { lat: match[1], lng: match[2] };
 
-            // Format 3: Coordinates pasted directly like 4.0841, -76.1983
-            match = url.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            // 5. Format: ?q=4.0841,-76.1983 or &query=4.0841,-76.1983 or ll=4.0841,-76.1983
+            match = url.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+            if (match) return { lat: match[1], lng: match[2] };
+
+            // 6. Format: /place/4.0841,-76.1983 or /search/4.0841,-76.1983 or /dir/4.0841,-76.1983
+            match = url.match(/\/(?:search|place|dir|maps)\/(-?\d+\.\d+),(-?\d+\.\d+)/);
+            if (match) return { lat: match[1], lng: match[2] };
+
+            // 7. Format: Raw numbers pasted directly e.g. 4.0841, -76.1983
+            match = url.match(/(-?\d+\.\d+)\s*[, \t]+\s*(-?\d+\.\d+)/);
             if (match) return { lat: match[1], lng: match[2] };
 
             return null;
+        }
+
+        // Tries to auto-fill street address or barrio based on coordinates
+        async function tryFetchAddress(lat, lng) {
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.address) {
+                        const road = data.address.road || data.address.pedestrian || data.address.suburb || '';
+                        const suburb = data.address.suburb || data.address.neighbourhood || data.address.quarter || '';
+                        
+                        const addressInput = document.getElementById('input-address');
+                        const sectorInput = document.getElementById('input-sector');
+
+                        if (!addressInput.value && road) {
+                            addressInput.value = road;
+                        }
+                        if (!sectorInput.value && suburb) {
+                            sectorInput.value = `Barrio ${suburb}`;
+                        }
+                    }
+                }
+            } catch (e) {
+                console.log('Reverse geocode failed:', e);
+            }
         }
 
         function generateValidMapsUrl(lat, lng, rawUrl) {
@@ -824,26 +927,79 @@
                 showNotification('Datos de viviendas de Tuluá cargados con éxito.');
             });
 
-            // Extract GPS Coords logic from Link
-            document.getElementById('btn-extract-coords').addEventListener('click', function() {
+            // Extraction function handler
+            async function triggerCoordinatesExtraction() {
                 const urlInput = document.getElementById('input-maps-url').value;
-                const coords = parseGoogleMapsLink(urlInput);
+                const statusSpan = document.getElementById('gps-status');
+                
+                if (!urlInput.trim()) {
+                    showNotification('Por favor ingrese un enlace o texto de Google Maps.', 'error');
+                    return;
+                }
 
-                if (coords) {
-                    document.getElementById('input-lat').value = coords.lat;
-                    document.getElementById('input-lng').value = coords.lng;
-                    showNotification(`Coordenadas GPS extraídas: ${coords.lat}, ${coords.lng}`);
-                } else {
-                    showNotification('No se detectaron coordenadas numéricas. Verifique que el enlace o texto incluya latitud y longitud.', 'error');
+                if (statusSpan) statusSpan.innerText = 'Procesando enlace...';
+
+                try {
+                    const coords = await parseGoogleMapsLink(urlInput);
+
+                    if (coords) {
+                        document.getElementById('input-lat').value = coords.lat;
+                        document.getElementById('input-lng').value = coords.lng;
+                        
+                        if (!urlInput.startsWith('http')) {
+                            document.getElementById('input-maps-url').value = `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
+                        }
+
+                        if (statusSpan) statusSpan.innerText = '✓ GPS extraído';
+                        showNotification(`Coordenadas extraídas exitosamente: ${coords.lat}, ${coords.lng}`);
+                        tryFetchAddress(coords.lat, coords.lng);
+                    } else {
+                        if (statusSpan) statusSpan.innerText = '✗ No detectado';
+                        showNotification('No se detectaron coordenadas en el enlace. Intente con las coordenadas numéricas o active "Mi GPS".', 'error');
+                    }
+                } catch (err) {
+                    if (statusSpan) statusSpan.innerText = '✗ Error';
+                    showNotification('Ocurrió un error al procesar el enlace.', 'error');
+                }
+            }
+
+            document.getElementById('btn-extract-coords').addEventListener('click', triggerCoordinatesExtraction);
+
+            document.getElementById('input-maps-url').addEventListener('blur', function() {
+                if (this.value.trim() && !document.getElementById('input-lat').value) {
+                    triggerCoordinatesExtraction();
                 }
             });
 
-            document.getElementById('input-maps-url').addEventListener('blur', function() {
-                const coords = parseGoogleMapsLink(this.value);
-                if (coords) {
-                    document.getElementById('input-lat').value = coords.lat;
-                    document.getElementById('input-lng').value = coords.lng;
+            // Device GPS Handler
+            document.getElementById('btn-use-device-gps').addEventListener('click', function() {
+                const statusSpan = document.getElementById('gps-status');
+                if (!navigator.geolocation) {
+                    showNotification('Su navegador no soporta geolocalización GPS.', 'error');
+                    return;
                 }
+
+                if (statusSpan) statusSpan.innerText = 'Obteniendo GPS...';
+
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude.toFixed(7);
+                        const lng = position.coords.longitude.toFixed(7);
+                        
+                        document.getElementById('input-lat').value = lat;
+                        document.getElementById('input-lng').value = lng;
+                        document.getElementById('input-maps-url').value = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+                        
+                        if (statusSpan) statusSpan.innerText = '✓ GPS del dispositivo';
+                        showNotification(`Ubicación GPS capturada: ${lat}, ${lng}`);
+                        tryFetchAddress(lat, lng);
+                    },
+                    (error) => {
+                        if (statusSpan) statusSpan.innerText = '✗ Error GPS';
+                        showNotification('No se pudo acceder al GPS. Verifique los permisos en su dispositivo.', 'error');
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
             });
 
             // Drag and Drop Images
@@ -873,7 +1029,7 @@
             }, false);
 
             // Form Submit Logic
-            document.getElementById('form-point').addEventListener('submit', function(e) {
+            document.getElementById('form-point').addEventListener('submit', async function(e) {
                 e.preventDefault();
 
                 const id = document.getElementById('point-id').value || Date.now().toString();
@@ -882,8 +1038,8 @@
                 const owner = document.getElementById('input-owner').value.trim();
                 const usage = document.getElementById('input-usage').value;
                 const mapsUrl = document.getElementById('input-maps-url').value.trim();
-                const lat = document.getElementById('input-lat').value.trim();
-                const lng = document.getElementById('input-lng').value.trim();
+                let lat = document.getElementById('input-lat').value.trim();
+                let lng = document.getElementById('input-lng').value.trim();
                 const damageType = document.getElementById('input-damage-type').value;
                 const priority = document.getElementById('input-priority').value;
                 const recommendation = document.getElementById('input-recommendation').value.trim();
@@ -893,6 +1049,15 @@
                     return;
                 }
 
+                // Ensure coordinates are extracted if empty
+                if (!lat || !lng) {
+                    const parsed = await parseGoogleMapsLink(mapsUrl);
+                    if (parsed) {
+                        lat = parsed.lat;
+                        lng = parsed.lng;
+                    }
+                }
+
                 const newPoint = {
                     id,
                     sector,
@@ -900,8 +1065,8 @@
                     owner,
                     usage,
                     mapsUrl,
-                    lat: lat || (parseGoogleMapsLink(mapsUrl) ? parseGoogleMapsLink(mapsUrl).lat : ''),
-                    lng: lng || (parseGoogleMapsLink(mapsUrl) ? parseGoogleMapsLink(mapsUrl).lng : ''),
+                    lat: lat || '',
+                    lng: lng || '',
                     damageType,
                     priority,
                     recommendation,
