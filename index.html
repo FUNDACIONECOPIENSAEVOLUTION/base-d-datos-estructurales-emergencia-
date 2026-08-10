@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIEVIV - Sistema de Evaluación de Daños en Viviendas - Tuluá</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2pdf.js for exporting PDF documents -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+
+        /* Print styling optimized for housing risk technical reports */
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            body {
+                background-color: #ffffff !important;
+                color: #000000 !important;
+                font-size: 10pt;
+            }
+            .page-break {
+                page-break-before: always;
+            }
+            .card-shadow {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+            }
+        }
+
+        .print-only {
+            display: none;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- Application Header -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center space-x-3">
+                    <div class="p-2.5 bg-rose-600 rounded-lg text-white">
+                        <i class="fa-solid fa-house-circle-exclamation text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-lg leading-tight">SIEVIV Tuluá</h1>
+                        <p class="text-xs text-slate-400">Sistema de Evaluación de Daños y Riesgo en Viviendas</p>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex items-center space-x-2 sm:space-x-3">
+                    <button id="btn-add-point" class="bg-rose-600 hover:bg-rose-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center shadow-sm">
+                        <i class="fa-solid fa-plus mr-1.5"></i>
+                        <span>Nueva Evaluación</span>
+                    </button>
+                    <button id="btn-export-pdf" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center shadow-sm">
+                        <i class="fa-solid fa-file-pdf mr-1.5"></i>
+                        <span>Generar Informe PDF</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- Dashboard Stats -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 no-print">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center">
+                <div class="p-3 bg-blue-50 text-blue-600 rounded-lg mr-4">
+                    <i class="fa-solid fa-house text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Evaluaciones</p>
+                    <h3 id="stat-total" class="text-2xl font-bold text-slate-800">0</h3>
+                </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center">
+                <div class="p-3 bg-red-50 text-red-600 rounded-lg mr-4">
+                    <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Riesgo Alto / Inhabitable</p>
+                    <h3 id="stat-high" class="text-2xl font-bold text-slate-800">0</h3>
+                </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center">
+                <div class="p-3 bg-amber-50 text-amber-600 rounded-lg mr-4">
+                    <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Riesgo Medio</p>
+                    <h3 id="stat-medium" class="text-2xl font-bold text-slate-800">0</h3>
+                </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center">
+                <div class="p-3 bg-emerald-50 text-emerald-600 rounded-lg mr-4">
+                    <i class="fa-solid fa-location-dot text-xl"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Ubicación General</p>
+                    <h3 class="text-lg font-bold text-slate-800">Tuluá, Valle</h3>
+                </div>
+            </div>
+        </section>
+
+        <!-- Controls & Filters Bar -->
+        <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 no-print">
+            <div class="flex flex-col md:flex-row gap-4 items-center justify-between">
+                <!-- Search & Filters -->
+                <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-grow">
+                    <div class="relative flex-grow">
+                        <i class="fa-solid fa-search absolute left-3 top-3 text-slate-400"></i>
+                        <input type="text" id="search-input" placeholder="Buscar por dirección, propietario, barrio o daño..." class="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                    </div>
+                    <select id="filter-sector" class="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-700 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                        <option value="">Todos los Sectores / Barrios</option>
+                        <option value="Barrio Victoria">Barrio Victoria</option>
+                        <option value="Barrio Farfán">Barrio Farfán</option>
+                        <option value="Barrio San Pedro Claver">Barrio San Pedro Claver</option>
+                        <option value="Barrio Salesiano">Barrio Salesiano</option>
+                        <option value="Barrio La Inmaculada">Barrio La Inmaculada</option>
+                        <option value="Corregimiento La Marina">Corregimiento La Marina</option>
+                        <option value="Corregimiento San Pedro">Corregimiento San Pedro</option>
+                    </select>
+                    <select id="filter-priority" class="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-700 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                        <option value="">Todos los Niveles de Riesgo</option>
+                        <option value="Alto">Riesgo Alto (Crítico/Inhabitable)</option>
+                        <option value="Medio">Riesgo Medio (Reparación requerida)</option>
+                        <option value="Bajo">Riesgo Bajo (Preventivo)</option>
+                    </select>
+                </div>
+
+                <!-- View Switcher & Demo Data -->
+                <div class="flex items-center space-x-2 w-full md:w-auto justify-end">
+                    <button id="btn-load-demo" title="Cargar viviendas de prueba de Tuluá" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium transition border border-slate-300 flex items-center">
+                        <i class="fa-solid fa-rotate-right mr-1.5"></i> Ejemplo Tuluá
+                    </button>
+                    <div class="bg-slate-100 p-1 rounded-lg border border-slate-200 flex">
+                        <button id="view-cards-btn" class="px-3 py-1 bg-white shadow-xs rounded text-slate-800 text-xs font-medium">
+                            <i class="fa-solid fa-grip mr-1"></i> Tarjetas
+                        </button>
+                        <button id="view-table-btn" class="px-3 py-1 text-slate-600 rounded text-xs font-medium hover:text-slate-900">
+                            <i class="fa-solid fa-table-list mr-1"></i> Tabla
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- REPORT CONTAINER (For display and PDF exporting) -->
+        <div id="pdf-report-container">
+            <!-- Official Header for Printed PDF -->
+            <div class="print-only mb-6 p-4 border-b-2 border-slate-900">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900 uppercase">ALCALDÍA MUNICIPAL DE TULUÁ - VALLE DEL CAUCA</h1>
+                        <h2 class="text-sm font-semibold text-rose-800">OFICINA DE GESTIÓN DEL RIESGO Y DESASTRES / SECRETARÍA DE HÁBITAT Y VIVIENDA</h2>
+                        <p class="text-xs text-slate-600 mt-1">INFORME TÉCNICO DE EVALUACIÓN HABITACIONAL Y RIESGO ESTRUCTURAL EN VIVIENDAS</p>
+                    </div>
+                    <div class="text-right text-xs text-slate-700 font-mono">
+                        <p><strong>Fecha Reporte:</strong> <span id="report-date"></span></p>
+                        <p><strong>Código:</strong> EDV-TUL-2026</p>
+                        <p><strong>Municipio:</strong> Tuluá, Valle</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CARDS CONTAINER VIEW -->
+            <div id="points-cards-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Dynamically populated -->
+            </div>
+
+            <!-- TABLE CONTAINER VIEW -->
+            <div id="points-table-container" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                                <th class="p-3 border-b">Predio / Registro</th>
+                                <th class="p-3 border-b">Ubicación & Sector</th>
+                                <th class="p-3 border-b">Coordenadas & Google Maps</th>
+                                <th class="p-3 border-b">Diagnóstico de Daños</th>
+                                <th class="p-3 border-b">Recomendación Técnica</th>
+                                <th class="p-3 border-b text-center">Nivel Riesgo</th>
+                                <th class="p-3 border-b text-center no-print">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="points-table-body" class="divide-y divide-slate-200 text-xs sm:text-sm">
+                            <!-- Dynamically populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Empty State Container -->
+            <div id="empty-state" class="hidden text-center py-16 bg-white rounded-xl border border-dashed border-slate-300">
+                <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i class="fa-solid fa-house-chimney-crack text-2xl"></i>
+                </div>
+                <h3 class="text-base font-semibold text-slate-800">No hay registros de evaluación de viviendas</h3>
+                <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Agregue una nueva evaluación con fotos y enlace de Google Maps o cargue el ejemplo de Tuluá.</p>
+                <button id="btn-empty-add" class="mt-4 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-medium transition">
+                    + Registrar Primera Vivienda
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ADD/EDIT HOUSING EVALUATION MODAL -->
+    <div id="modal-point" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden no-print">
+        <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-2xl">
+                <h3 id="modal-title" class="font-bold text-slate-800 text-base sm:text-lg flex items-center">
+                    <i class="fa-solid fa-house-chimney-crack text-rose-600 mr-2"></i>
+                    <span>Nueva Evaluación de Daños en Vivienda</span>
+                </h3>
+                <button id="modal-close" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <form id="form-point" class="p-6 space-y-4">
+                <input type="hidden" id="point-id">
+
+                <!-- Sector & Owner Info -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Barrio / Sector / Corregimiento (Tuluá) *</label>
+                        <input type="text" id="input-sector" required placeholder="Ej: Barrio Victoria, La Marina" class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Dirección de la Vivienda *</label>
+                        <input type="text" id="input-address" required placeholder="Ej: Calle 28 # 14-22" class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Propietario / Habitante Responsable</label>
+                        <input type="text" id="input-owner" placeholder="Ej: Maria Gómez - C.C. 29.123.456" class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Uso de la Estructura</label>
+                        <select id="input-usage" class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            <option value="Vivienda Unifamiliar">Vivienda Unifamiliar</option>
+                            <option value="Vivienda Multifamiliar">Vivienda Multifamiliar</option>
+                            <option value="Vivienda y Comercio">Vivienda y Comercio Local</option>
+                            <option value="Equipamiento Comunitario">Equipamiento Comunitario / Salón</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Google Maps Link Input & Extractor -->
+                <div class="bg-rose-50/60 p-4 rounded-xl border border-rose-200 space-y-3">
+                    <label class="block text-xs font-bold text-rose-900 flex items-center">
+                        <i class="fa-solid fa-map-location-dot mr-1.5 text-rose-600"></i> Link o Coordenadas de Google Maps *
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="text" id="input-maps-url" required placeholder="Pegue el enlace de Google Maps (ej: https://maps.google.com/?q=4.0841,-76.1983)" class="flex-grow p-2.5 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                        <button type="button" id="btn-extract-coords" class="px-3 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-medium transition flex items-center whitespace-nowrap">
+                            <i class="fa-solid fa-bolt mr-1"></i> Extraer GPS
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-rose-800">El sistema extrae automáticamente la Latitud y Longitud desde la URL pegada.</p>
+                    
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <div>
+                            <span class="text-[11px] font-medium text-slate-600">Latitud GPS:</span>
+                            <input type="text" id="input-lat" readonly placeholder="Auto-extraído" class="w-full p-1.5 bg-white border border-slate-200 rounded text-xs text-slate-700 font-mono">
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-medium text-slate-600">Longitud GPS:</span>
+                            <input type="text" id="input-lng" readonly placeholder="Auto-extraído" class="w-full p-1.5 bg-white border border-slate-200 rounded text-xs text-slate-700 font-mono">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Photo Upload -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Fotografías de los Daños en la Vivienda *</label>
+                    <div class="border-2 border-dashed border-slate-300 hover:border-rose-500 rounded-xl p-4 text-center cursor-pointer transition relative bg-slate-50" id="drop-zone">
+                        <input type="file" id="input-images" multiple accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                        <i class="fa-solid fa-cloud-arrow-up text-2xl text-slate-400 mb-2"></i>
+                        <p class="text-xs text-slate-600 font-medium">Haga clic o arrastre las imágenes de la vivienda aquí</p>
+                        <p class="text-[10px] text-slate-400">Seleccione grietas, fachadas, techos o cimentación (JPG, PNG, WEBP)</p>
+                    </div>
+                    <!-- Photo Preview List -->
+                    <div id="image-previews" class="flex flex-wrap gap-2 mt-3"></div>
+                </div>
+
+                <!-- Technical Housing Analysis -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tipo de Daño / Falla en Vivienda *</label>
+                        <select id="input-damage-type" required class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            <option value="">Seleccione tipo de daño...</option>
+                            <option value="Grietas Estructurales en Muros/Columnas">Grietas Estructurales en Muros/Columnas</option>
+                            <option value="Deterioro/Colapso Parcial de Techos y Cubierta">Deterioro/Colapso Parcial de Techos y Cubierta</option>
+                            <option value="Asentamiento o Falla de Cimentación">Asentamiento o Falla de Cimentación</option>
+                            <option value="Filtración Severa, Humedad y Humedecimiento">Filtración Severa, Humedad y Humedecimiento</option>
+                            <option value="Amenaza por Deslizamiento / Inundación">Amenaza por Deslizamiento / Inundación</option>
+                            <option value="Muro de Carga / Fachada Inestable">Muro de Carga / Fachada Inestable</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nivel de Riesgo y Habitabilidad *</label>
+                        <select id="input-priority" required class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            <option value="Alto">Alto (Riesgo inminente / Inhabitable)</option>
+                            <option value="Medio">Medio (Habitable con reparaciones urgentes)</option>
+                            <option value="Bajo">Bajo (Daños menores / Mantenimiento)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Dictamen Técnico y Recomendación de Intervención *</label>
+                    <textarea id="input-recommendation" rows="3" required placeholder="Ej: Se recomienda la evacuación temporal, apuntalamiento preventivo del muro de carga y refuerzo mediante viga de amarre." class="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none"></textarea>
+                </div>
+
+                <div class="pt-4 border-t border-slate-200 flex justify-end space-x-3">
+                    <button type="button" id="btn-cancel-modal" class="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100 transition">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-medium transition shadow-sm">Guardar Registro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- IMAGE LIGHTBOX MODAL -->
+    <div id="modal-lightbox" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 hidden no-print" onclick="closeLightbox()">
+        <div class="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center justify-center" onclick="event.stopPropagation()">
+            <img id="lightbox-img" src="" class="max-w-full max-h-[80vh] rounded-lg shadow-2xl object-contain">
+            <p id="lightbox-caption" class="text-white text-sm mt-3 text-center bg-black/50 px-4 py-2 rounded-full"></p>
+            <button onclick="closeLightbox()" class="absolute -top-10 right-0 text-white text-2xl hover:text-slate-300">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 no-print"></div>
+
+    <script>
+        let points = [];
+        let currentView = 'cards';
+        let tempImages = [];
+
+        // Sample Housing Damage Data tailored specifically for Tuluá, Valle del Cauca
+        const sampleHousingTuluaData = [
+            {
+                id: '1',
+                sector: 'Barrio Victoria',
+                address: 'Calle 28 # 14-22, Tuluá',
+                owner: 'Dora Lilia Restrepo',
+                usage: 'Vivienda Unifamiliar',
+                mapsUrl: 'https://www.google.com/maps/@4.0841000,-76.1983000,17z',
+                lat: '4.0841000',
+                lng: '-76.1983000',
+                damageType: 'Grietas Estructurales en Muros/Columnas',
+                priority: 'Alto',
+                recommendation: 'Apuntalamiento inmediato del muro posterior. Construcción de viga de amarre y encamizado de columnas de concreto.',
+                images: [
+                    'https://images.unsplash.com/photo-1590069261209-f8e9b8642343?auto=format&fit=crop&w=600&q=80'
+                ],
+                date: '2026-08-10'
+            },
+            {
+                id: '2',
+                sector: 'Corregimiento La Marina',
+                address: 'Vía Principal Sector El Campo, Tuluá',
+                owner: 'José Ignacio Bermúdez',
+                usage: 'Vivienda Unifamiliar',
+                mapsUrl: 'https://www.google.com/maps/@4.0412000,-76.1215000,17z',
+                lat: '4.0412000',
+                lng: '-76.1215000',
+                damageType: 'Amenaza por Deslizamiento / Inundación',
+                priority: 'Alto',
+                recommendation: 'Evacuación preventiva del inmueble. Construcción de muro de contención en gaviones y canalización de aguas de escorrentía.',
+                images: [
+                    'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=600&q=80'
+                ],
+                date: '2026-08-10'
+            },
+            {
+                id: '3',
+                sector: 'Barrio Farfán',
+                address: 'Transversal 12 # 5-18, Tuluá',
+                owner: 'Hernando Silva',
+                usage: 'Vivienda y Comercio',
+                mapsUrl: 'https://www.google.com/maps/@4.0910000,-76.1920000,17z',
+                lat: '4.0910000',
+                lng: '-76.1920000',
+                damageType: 'Deterioro/Colapso Parcial de Techos y Cubierta',
+                priority: 'Medio',
+                recommendation: 'Reemplazo total de vigas de madera deterioradas por polilla, instalación de cubierta de teja termoacústica y canelones de PVC.',
+                images: [
+                    'https://images.unsplash.com/photo-1584463699039-44e21a221f57?auto=format&fit=crop&w=600&q=80'
+                ],
+                date: '2026-08-10'
+            }
+        ];
+
+        function parseGoogleMapsLink(url) {
+            if (!url) return null;
+            
+            // Format 1: @4.0841,-76.1983
+            let match = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+            if (match) return { lat: match[1], lng: match[2] };
+
+            // Format 2: ?q=4.0841,-76.1983 or &query=4.0841,-76.1983 or ll=4.0841,-76.1983
+            match = url.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+            if (match) return { lat: match[1], lng: match[2] };
+
+            // Format 3: Coordinates pasted directly like 4.0841, -76.1983
+            match = url.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            if (match) return { lat: match[1], lng: match[2] };
+
+            return null;
+        }
+
+        function generateValidMapsUrl(lat, lng, rawUrl) {
+            if (lat && lng) {
+                return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+            }
+            return rawUrl && rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`;
+        }
+
+        function saveToLocalStorage() {
+            localStorage.setItem('tulua_housing_points', JSON.stringify(points));
+        }
+
+        function loadFromLocalStorage() {
+            const stored = localStorage.getItem('tulua_housing_points');
+            if (stored) {
+                try {
+                    points = JSON.parse(stored);
+                } catch(e) {
+                    points = [];
+                }
+            } else {
+                points = [...sampleHousingTuluaData];
+                saveToLocalStorage();
+            }
+        }
+
+        function showNotification(message, type = 'success') {
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-emerald-600' : 'bg-red-600';
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-lg shadow-lg text-sm flex items-center space-x-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> <span>${message}</span>`;
+            
+            const container = document.getElementById('toast-container');
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function renderUI() {
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const filterSector = document.getElementById('filter-sector').value;
+            const filterPriority = document.getElementById('filter-priority').value;
+
+            // Filter points
+            const filtered = points.filter(p => {
+                const matchesSearch = p.address.toLowerCase().includes(searchTerm) || 
+                                      p.sector.toLowerCase().includes(searchTerm) || 
+                                      p.damageType.toLowerCase().includes(searchTerm) ||
+                                      (p.owner && p.owner.toLowerCase().includes(searchTerm)) ||
+                                      p.recommendation.toLowerCase().includes(searchTerm);
+                const matchesSector = !filterSector || p.sector.includes(filterSector);
+                const matchesPriority = !filterPriority || p.priority === filterPriority;
+
+                return matchesSearch && matchesSector && matchesPriority;
+            });
+
+            // Update Counters
+            document.getElementById('stat-total').innerText = points.length;
+            document.getElementById('stat-high').innerText = points.filter(p => p.priority === 'Alto').length;
+            document.getElementById('stat-medium').innerText = points.filter(p => p.priority === 'Medio').length;
+
+            const cardsContainer = document.getElementById('points-cards-container');
+            const tableContainer = document.getElementById('points-table-container');
+            const tableBody = document.getElementById('points-table-body');
+            const emptyState = document.getElementById('empty-state');
+
+            if (filtered.length === 0) {
+                cardsContainer.classList.add('hidden');
+                tableContainer.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            if (currentView === 'cards') {
+                cardsContainer.classList.remove('hidden');
+                tableContainer.classList.add('hidden');
+                renderCards(filtered, cardsContainer);
+            } else {
+                cardsContainer.classList.add('hidden');
+                tableContainer.classList.remove('hidden');
+                renderTable(filtered, tableBody);
+            }
+        }
+
+        function getPriorityBadgeHTML(priority) {
+            if (priority === 'Alto') {
+                return `<span class="bg-red-100 text-red-800 border border-red-200 px-2.5 py-0.5 rounded-full text-xs font-bold inline-flex items-center"><i class="fa-solid fa-triangle-exclamation text-[10px] mr-1 text-red-600"></i> Alto / Inhabitable</span>`;
+            } else if (priority === 'Medio') {
+                return `<span class="bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full text-xs font-bold inline-flex items-center"><i class="fa-solid fa-circle text-[8px] mr-1 text-amber-600"></i> Medio</span>`;
+            }
+            return `<span class="bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full text-xs font-bold inline-flex items-center"><i class="fa-solid fa-circle text-[8px] mr-1 text-emerald-600"></i> Bajo</span>`;
+        }
+
+        function renderCards(data, container) {
+            container.innerHTML = data.map(p => {
+                const mapsUrl = generateValidMapsUrl(p.lat, p.lng, p.mapsUrl);
+                const mainImage = p.images && p.images.length > 0 ? p.images[0] : 'https://placehold.co/600x400/e2e8f0/64748b?text=Sin+Foto+Vivienda';
+
+                return `
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col hover:shadow-md transition">
+                    <!-- Image Header -->
+                    <div class="relative h-48 bg-slate-100 overflow-hidden group cursor-pointer" onclick="openLightbox('${mainImage}', '${p.address}')">
+                        <img src="${mainImage}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="Foto Vivienda">
+                        <div class="absolute top-3 right-3">
+                            ${getPriorityBadgeHTML(p.priority)}
+                        </div>
+                        <div class="absolute bottom-2 left-2 bg-black/60 backdrop-blur-xs text-white text-[11px] px-2 py-1 rounded">
+                            <i class="fa-solid fa-camera mr-1"></i> ${p.images.length} Foto(s)
+                        </div>
+                    </div>
+
+                    <!-- Content -->
+                    <div class="p-5 flex-grow flex flex-col justify-between">
+                        <div>
+                            <div class="text-xs font-semibold text-rose-600 uppercase tracking-wider mb-0.5">${p.sector}</div>
+                            <h3 class="font-bold text-slate-800 text-base mb-1">${p.address}</h3>
+                            ${p.owner ? `<p class="text-xs text-slate-500 mb-2"><i class="fa-solid fa-user text-slate-400 mr-1"></i> ${p.owner}</p>` : ''}
+                            
+                            <!-- Google Maps Link -->
+                            <div class="mb-3 p-2 bg-slate-50 rounded-lg border border-slate-100 text-xs">
+                                <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="text-rose-600 hover:text-rose-800 font-medium flex items-center truncate">
+                                    <i class="fa-solid fa-location-dot text-rose-500 mr-2 text-sm flex-shrink-0"></i>
+                                    <span class="truncate">Ver Ubicación en Maps (${p.lat ? p.lat.substr(0,7) : 'Lat'}, ${p.lng ? p.lng.substr(0,7) : 'Lng'})</span>
+                                    <i class="fa-solid fa-arrow-up-right-from-square ml-auto text-[10px] text-slate-400"></i>
+                                </a>
+                            </div>
+
+                            <div class="space-y-2 text-xs text-slate-600">
+                                <p><strong>Diagnóstico de Daño:</strong> ${p.damageType}</p>
+                                <p class="bg-rose-50/50 p-2 rounded border border-rose-100 text-slate-700">
+                                    <strong class="text-rose-900 block mb-0.5">Dictamen de Intervención:</strong> ${p.recommendation}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Card Footer -->
+                        <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between no-print">
+                            <span class="text-[11px] text-slate-400"><i class="fa-regular fa-calendar mr-1"></i>${p.date}</span>
+                            <div class="flex space-x-2">
+                                <button onclick="editPoint('${p.id}')" class="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                <button onclick="deletePoint('${p.id}')" class="p-1.5 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded transition">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function renderTable(data, tableBody) {
+            tableBody.innerHTML = data.map((p, index) => {
+                const mapsUrl = generateValidMapsUrl(p.lat, p.lng, p.mapsUrl);
+                const thumb = p.images && p.images.length > 0 ? p.images[0] : 'https://placehold.co/100x100/e2e8f0/64748b?text=N/A';
+
+                return `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="p-3">
+                        <div class="flex items-center space-x-3">
+                            <span class="font-bold text-xs text-slate-400">#${index + 1}</span>
+                            <img src="${thumb}" onclick="openLightbox('${thumb}', '${p.address}')" class="w-12 h-12 rounded object-cover border border-slate-200 cursor-pointer flex-shrink-0" alt="Foto">
+                            <div>
+                                <div class="font-semibold text-slate-800">${p.owner || 'N/A'}</div>
+                                <div class="text-[11px] text-slate-400">${p.usage || 'Vivienda'}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="p-3">
+                        <div class="font-semibold text-slate-800">${p.address}</div>
+                        <div class="text-xs text-rose-600 font-medium">${p.sector}</div>
+                    </td>
+                    <td class="p-3 text-xs">
+                        <div class="font-mono text-slate-600 mb-1">GPS: ${p.lat || 'N/A'}, ${p.lng || 'N/A'}</div>
+                        <a href="${mapsUrl}" target="_blank" class="text-rose-600 hover:underline flex items-center">
+                            <i class="fa-solid fa-location-dot text-rose-500 mr-1"></i> Abrir en Maps
+                        </a>
+                    </td>
+                    <td class="p-3 text-xs text-slate-700 max-w-xs">${p.damageType}</td>
+                    <td class="p-3 text-xs text-slate-700 max-w-xs">${p.recommendation}</td>
+                    <td class="p-3 text-center">${getPriorityBadgeHTML(p.priority)}</td>
+                    <td class="p-3 text-center no-print">
+                        <div class="flex items-center justify-center space-x-1">
+                            <button onclick="editPoint('${p.id}')" class="p-1.5 text-slate-600 hover:text-rose-600 rounded">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button onclick="deletePoint('${p.id}')" class="p-1.5 text-slate-600 hover:text-red-600 rounded">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                `;
+            }).join('');
+        }
+
+        function generatePDF() {
+            const now = new Date();
+            document.getElementById('report-date').innerText = now.toLocaleDateString('es-CO', {
+                year: 'numeric', month: 'long', day: 'numeric'
+            });
+
+            const prevView = currentView;
+            currentView = 'table';
+            renderUI();
+
+            showNotification('Generando informe técnico en PDF...', 'success');
+
+            const element = document.getElementById('pdf-report-container');
+            const opt = {
+                margin:       [0.3, 0.3, 0.3, 0.3],
+                filename:     `Reporte_Evaluacion_Viviendas_Tulua_${now.toISOString().slice(0,10)}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true },
+                jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' }
+            };
+
+            html2pdf().set(opt).from(element).save().then(() => {
+                currentView = prevView;
+                renderUI();
+            }).catch(err => {
+                window.print();
+                currentView = prevView;
+                renderUI();
+            });
+        }
+
+        function openLightbox(imgUrl, caption) {
+            document.getElementById('lightbox-img').src = imgUrl;
+            document.getElementById('lightbox-caption').innerText = caption || 'Imagen de la vivienda';
+            document.getElementById('modal-lightbox').classList.remove('hidden');
+        }
+
+        function closeLightbox() {
+            document.getElementById('modal-lightbox').classList.add('hidden');
+        }
+
+        function openModal(isEdit = false) {
+            document.getElementById('modal-title').querySelector('span').innerText = isEdit ? 'Editar Evaluación de Vivienda' : 'Nueva Evaluación de Daños en Vivienda';
+            document.getElementById('modal-point').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('modal-point').classList.add('hidden');
+            document.getElementById('form-point').reset();
+            document.getElementById('point-id').value = '';
+            document.getElementById('input-lat').value = '';
+            document.getElementById('input-lng').value = '';
+            document.getElementById('image-previews').innerHTML = '';
+            tempImages = [];
+        }
+
+        function editPoint(id) {
+            const p = points.find(item => item.id === id);
+            if (!p) return;
+
+            document.getElementById('point-id').value = p.id;
+            document.getElementById('input-sector').value = p.sector;
+            document.getElementById('input-address').value = p.address;
+            document.getElementById('input-owner').value = p.owner || '';
+            document.getElementById('input-usage').value = p.usage || 'Vivienda Unifamiliar';
+            document.getElementById('input-maps-url').value = p.mapsUrl;
+            document.getElementById('input-lat').value = p.lat || '';
+            document.getElementById('input-lng').value = p.lng || '';
+            document.getElementById('input-damage-type').value = p.damageType;
+            document.getElementById('input-priority').value = p.priority;
+            document.getElementById('input-recommendation').value = p.recommendation;
+
+            tempImages = [...p.images];
+            renderImagePreviews();
+
+            openModal(true);
+        }
+
+        function deletePoint(id) {
+            if (confirm('¿Está seguro de eliminar esta evaluación de vivienda?')) {
+                points = points.filter(p => p.id !== id);
+                saveToLocalStorage();
+                renderUI();
+                showNotification('Evaluación de vivienda eliminada.');
+            }
+        }
+
+        function renderImagePreviews() {
+            const container = document.getElementById('image-previews');
+            container.innerHTML = tempImages.map((img, idx) => `
+                <div class="relative w-16 h-16 rounded border border-slate-300 overflow-hidden group">
+                    <img src="${img}" class="w-full h-full object-cover">
+                    <button type="button" onclick="removeTempImage(${idx})" class="absolute top-0 right-0 bg-red-600 text-white w-4 h-4 text-[10px] flex items-center justify-center opacity-90 hover:opacity-100">
+                        &times;
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function removeTempImage(index) {
+            tempImages.splice(index, 1);
+            renderImagePreviews();
+        }
+
+        function handleFileSelect(files) {
+            Array.from(files).forEach(file => {
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        tempImages.push(e.target.result);
+                        renderImagePreviews();
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+        }
+
+        window.onload = function() {
+            loadFromLocalStorage();
+            renderUI();
+
+            document.getElementById('report-date').innerText = new Date().toLocaleDateString('es-CO');
+
+            // View Switchers
+            document.getElementById('view-cards-btn').addEventListener('click', function() {
+                currentView = 'cards';
+                this.classList.add('bg-white', 'shadow-xs', 'text-slate-800');
+                this.classList.remove('text-slate-600');
+                document.getElementById('view-table-btn').classList.remove('bg-white', 'shadow-xs', 'text-slate-800');
+                document.getElementById('view-table-btn').classList.add('text-slate-600');
+                renderUI();
+            });
+
+            document.getElementById('view-table-btn').addEventListener('click', function() {
+                currentView = 'table';
+                this.classList.add('bg-white', 'shadow-xs', 'text-slate-800');
+                this.classList.remove('text-slate-600');
+                document.getElementById('view-cards-btn').classList.remove('bg-white', 'shadow-xs', 'text-slate-800');
+                document.getElementById('view-cards-btn').classList.add('text-slate-600');
+                renderUI();
+            });
+
+            // Search & Filter Events
+            document.getElementById('search-input').addEventListener('input', renderUI);
+            document.getElementById('filter-sector').addEventListener('change', renderUI);
+            document.getElementById('filter-priority').addEventListener('change', renderUI);
+
+            // Modal Triggering
+            document.getElementById('btn-add-point').addEventListener('click', () => openModal(false));
+            document.getElementById('btn-empty-add').addEventListener('click', () => openModal(false));
+            document.getElementById('modal-close').addEventListener('click', closeModal);
+            document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+
+            // Export PDF Trigger
+            document.getElementById('btn-export-pdf').addEventListener('click', generatePDF);
+
+            // Load Demo Data Button
+            document.getElementById('btn-load-demo').addEventListener('click', function() {
+                points = [...sampleHousingTuluaData];
+                saveToLocalStorage();
+                renderUI();
+                showNotification('Datos de viviendas de Tuluá cargados con éxito.');
+            });
+
+            // Extract GPS Coords logic from Link
+            document.getElementById('btn-extract-coords').addEventListener('click', function() {
+                const urlInput = document.getElementById('input-maps-url').value;
+                const coords = parseGoogleMapsLink(urlInput);
+
+                if (coords) {
+                    document.getElementById('input-lat').value = coords.lat;
+                    document.getElementById('input-lng').value = coords.lng;
+                    showNotification(`Coordenadas GPS extraídas: ${coords.lat}, ${coords.lng}`);
+                } else {
+                    showNotification('No se detectaron coordenadas numéricas. Verifique que el enlace o texto incluya latitud y longitud.', 'error');
+                }
+            });
+
+            document.getElementById('input-maps-url').addEventListener('blur', function() {
+                const coords = parseGoogleMapsLink(this.value);
+                if (coords) {
+                    document.getElementById('input-lat').value = coords.lat;
+                    document.getElementById('input-lng').value = coords.lng;
+                }
+            });
+
+            // Drag and Drop Images
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('input-images');
+
+            fileInput.addEventListener('change', (e) => handleFileSelect(e.target.files));
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.add('border-rose-500', 'bg-rose-50/50');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.remove('border-rose-500', 'bg-rose-50/50');
+                }, false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                handleFileSelect(files);
+            }, false);
+
+            // Form Submit Logic
+            document.getElementById('form-point').addEventListener('submit', function(e) {
+                e.preventDefault();
+
+                const id = document.getElementById('point-id').value || Date.now().toString();
+                const sector = document.getElementById('input-sector').value.trim();
+                const address = document.getElementById('input-address').value.trim();
+                const owner = document.getElementById('input-owner').value.trim();
+                const usage = document.getElementById('input-usage').value;
+                const mapsUrl = document.getElementById('input-maps-url').value.trim();
+                const lat = document.getElementById('input-lat').value.trim();
+                const lng = document.getElementById('input-lng').value.trim();
+                const damageType = document.getElementById('input-damage-type').value;
+                const priority = document.getElementById('input-priority').value;
+                const recommendation = document.getElementById('input-recommendation').value.trim();
+
+                if (tempImages.length === 0) {
+                    showNotification('Debe adjuntar al menos una fotografía de la vivienda.', 'error');
+                    return;
+                }
+
+                const newPoint = {
+                    id,
+                    sector,
+                    address,
+                    owner,
+                    usage,
+                    mapsUrl,
+                    lat: lat || (parseGoogleMapsLink(mapsUrl) ? parseGoogleMapsLink(mapsUrl).lat : ''),
+                    lng: lng || (parseGoogleMapsLink(mapsUrl) ? parseGoogleMapsLink(mapsUrl).lng : ''),
+                    damageType,
+                    priority,
+                    recommendation,
+                    images: [...tempImages],
+                    date: new Date().toISOString().slice(0,10)
+                };
+
+                const existingIndex = points.findIndex(p => p.id === id);
+                if (existingIndex >= 0) {
+                    points[existingIndex] = newPoint;
+                    showNotification('Evaluación de vivienda actualizada.');
+                } else {
+                    points.unshift(newPoint);
+                    showNotification('Nueva evaluación registrada exitosamente.');
+                }
+
+                saveToLocalStorage();
+                renderUI();
+                closeModal();
+            });
+        };
+    </script>
+</body>
+</html>
